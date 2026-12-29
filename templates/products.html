@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% from "_macros.html" import fresh_line %}
+{% block title %}Products{% endblock %}
+{% block main %}
+<header class="top"><div><h1>Products side by side</h1><p class="sub">Last 30 days · {{ fresh_line(fresh) }}</p></div></header>
+<section class="row">
+  {% for p in rows %}
+  <div class="card pcard" style="--c:{{ p.color }};flex:1 1 280px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2>{{ p.name }}</h2>{% if p.site_url %}<a href="{{ p.site_url }}" class="small" rel="noopener" target="_blank">{{ p.site_url.split('//')[-1] }}</a>{% else %}<span class="small muted">No address saved</span>{% endif %}</div>
+    <dl class="kv">
+      <dt>Accounts</dt><dd class="num">{{ count(p.members) }}</dd>
+      <dt>New sign-ups</dt><dd class="num">{{ count(p.signups) }}</dd>
+      <dt>Active users</dt><dd class="num">{{ count(p.active) }}</dd>
+      <dt>Paying now</dt><dd class="num">{{ count(p.paying) }}</dd>
+      {% if see_revenue %}<dt>Revenue</dt><dd class="num">{{ inr(p.revenue) }}</dd>{% endif %}
+    </dl>
+    <div><span class="small muted">Active people per day, 30 days</span>{{ charts.spark(t.active.get(p.code, []), p.color, h=44) }}</div>
+    <a href="{{ url_for('home', product=p.code) }}" class="small" style="font-weight:600">Open {{ p.name }} on Home</a>
+  </div>
+  {% endfor %}
+</section>
+<section class="card col">
+  <div class="chead"><h2>Active people per day, all three products</h2><span class="muted small">Last 30 days</span></div>
+  <div class="legend">{% for p in rows %}<span><i class="dot" style="background:{{ p.color }}"></i>{{ p.name }}</span>{% endfor %}</div>
+  {{ charts.line(charts.product_series(t.active), t.labels) }}
+</section>
+<section class="card col">
+  <h2>Every number, side by side</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th scope="col" style="width:28%">Last 30 days</th>{% for p in rows %}<th scope="col" class="r"><i class="dot" style="background:{{ p.color }}"></i> {{ p.name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr><th scope="row">Website visitors</th>{% for p in rows %}<td class="r num">{{ count(p.visitors) if p.visitors is not none else '—' }}</td>{% endfor %}</tr>
+      <tr><th scope="row">New sign-ups</th>{% for p in rows %}<td class="r num">{{ count(p.signups) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Visitors who signed up</th>{% for p in rows %}<td class="r num">{{ '%.1f%%'|format(p.conv) if p.conv is not none else '—' }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Active users</th>{% for p in rows %}<td class="r num">{{ count(p.active) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Sign-ins</th>{% for p in rows %}<td class="r num">{{ count(p.logins) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Time spent</th>{% for p in rows %}<td class="r num">{{ minutes_label(p.minutes) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Paying now</th>{% for p in rows %}<td class="r num">{{ count(p.paying) }}</td>{% endfor %}</tr>
+      {% if see_revenue %}<tr><th scope="row">Revenue</th>{% for p in rows %}<td class="r num">{{ inr(p.revenue) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Revenue per paying person</th>{% for p in rows %}<td class="r num">{{ inr(p.arpu) if p.arpu else '—' }}</td>{% endfor %}</tr>{% endif %}
+    </tbody>
+  </table></div>
+</section>
+<section class="card col">
+  <h2>Is each product connected?</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th scope="col">Product</th><th scope="col">Users and sign-ins</th><th scope="col">Payments (Razorpay plans)</th><th scope="col">Google Analytics</th>{% if me.role=='owner' %}<th scope="col">Settings</th>{% endif %}</tr></thead>
+    <tbody>{% for p in rows %}<tr>
+      <td style="font-weight:600"><i class="dot" style="background:{{ p.color }}"></i> {{ p.name }}</td>
+      <td>{% set last = [p.last_event, p.last_sync]|max %}{% if last and last > (fresh.products - 86400) %}<span class="chip ok">Connected</span> <span class="small muted">{{ ago(last) }}</span>{% elif last %}<span class="chip warn">Quiet</span> <span class="small muted">last {{ ago(last) }}</span>{% else %}<span class="chip muted">Not connected</span>{% endif %}</td>
+      <td>{% if p.plans %}<span class="chip ok">{{ p.plans }} plan{{ 's' if p.plans != 1 }}</span>{% else %}<span class="chip muted">No plans matched</span>{% endif %}{% if p.last_pay %} <span class="small muted">last payment {{ ago(p.last_pay) }}</span>{% endif %}</td>
+      <td>{% if p.ga_days %}<span class="chip ok">Connected</span> <span class="small muted">to {{ p.ga_last }}</span>{% elif p.ga_property %}<span class="chip warn">Waiting for first read</span>{% else %}<span class="chip muted">No property id</span>{% endif %}</td>
+      {% if me.role=='owner' %}<td><details><summary>Edit</summary>
+        <form method="post" action="{{ url_for('product_update', code=p.code) }}" class="col" style="gap:8px;margin-top:10px;min-width:240px">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <label>Website address<input type="url" name="site_url" value="{{ p.site_url }}" placeholder="https://"></label>
+          <label>GA property id (numbers only)<input type="text" name="ga_property" value="{{ p.ga_property }}" inputmode="numeric" placeholder="e.g. 412345678"></label>
+          <button class="btn small primary">Save</button>
+        </form></details></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

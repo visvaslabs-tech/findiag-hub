@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{% block title %}Findiag hub{% endblock %} · Findiag hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='hub.css') }}">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><div class="mark">F</div><div><b>Findiag hub</b><small>Findiag Innovations</small></div></div>
+    <nav class="nav" aria-label="Hub">
+      <a href="{{ url_for('home') }}" class="{{ 'on' if nav=='home' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+      {% if see_revenue %}<a href="{{ url_for('revenue_page') }}" class="{{ 'on' if nav=='revenue' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4h10M7 9h10M9 4c4 0 6 2 6 5s-2 5-6 5H7l8 7"/></svg>Revenue</a>{% endif %}
+      <a href="{{ url_for('users_page') }}" class="{{ 'on' if nav=='users' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.8 3 2.6 3.5 5.2"/></svg>Users</a>
+      <a href="{{ url_for('locations_page') }}" class="{{ 'on' if nav=='locations' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Locations</a>
+      <a href="{{ url_for('products_page') }}" class="{{ 'on' if nav=='products' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Products</a>
+      <a href="{{ url_for('traffic_page') }}" class="{{ 'on' if nav=='traffic' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V7M16 16v-8M21 16V4"/></svg>Website traffic</a>
+      <a href="{{ url_for('team_page') }}" class="{{ 'on' if nav=='team' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Team &amp; access</a>
+    </nav>
+    <div class="me">
+      <div class="who"><div class="av">{{ ((me.name or me.email)[:1]|upper) }}</div><div><b>{{ me.name or me.email }}</b><small>{{ ROLES[me.role] }}</small></div></div>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="linkbtn">Sign out</button></form>
+    </div>
+  </aside>
+  <main>
+    {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}" role="status">{{ m }}</div>{% endfor %}{% endwith %}
+    {% block main %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

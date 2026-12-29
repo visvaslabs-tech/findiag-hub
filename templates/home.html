@@ -1,0 +1,97 @@
+{% extends "base.html" %}{% from "_macros.html" import product_seg, period_seg, pchip, fresh_line %}
+{% block title %}Home{% endblock %}
+{% block main %}
+{% set unit = t.unit %}
+<header class="top">
+  <div><h1>Overview</h1><p class="sub">{{ PRODUCT_NAMES.get(product, 'All three products') }} · {{ dict(PERIODS)[period] }} · {{ fresh_line(fresh) }}</p></div>
+  <div class="row" style="gap:10px">{{ product_seg('home', product, {'period': period}) }}{{ period_seg('home', period, {'product': product} if product else {}) }}</div>
+</header>
+
+{% set sparks = {'Revenue': t.revenue, 'Sign-ups': t.signups, 'Active users': t.active_total, 'Sign-ins': t.logins, 'Time spent': t.minutes} %}
+{% set scolors = {'Revenue': '#1C7C46', 'Sign-ups': '#3B5BDB', 'Active users': '#0B7F80', 'Sign-ins': '#6047C2', 'Time spent': '#E8590C'} %}
+<section class="grid-kpi" aria-label="Key numbers">
+  {% for k in d.kpis %}
+  <a href="{{ k.href }}{{ '?product=' ~ product if product }}" class="card kpi">
+    <span class="l">{{ k.label }}</span><span class="v num">{{ k.value }}</span>
+    {{ charts.spark(sparks[k.label], scolors[k.label]) }}
+    <span class="d {{ k.dir }}">{{ k.delta }}{% if k.dir != 'none' %} <span>vs previous period</span>{% endif %}</span>
+  </a>
+  {% endfor %}
+</section>
+
+<section class="row">
+  <div class="card col" style="flex:3 1 520px">
+    <div class="chead"><h2>Active users per {{ unit }}</h2><span class="muted small">Hover a point for the number</span></div>
+    <div class="legend">{% for code in t.active %}<span><i class="dot" style="background:{{ PRODUCT_COLORS[code] }}"></i>{{ PRODUCT_NAMES[code] }}</span>{% endfor %}</div>
+    {{ charts.line(charts.product_series(t.active), t.labels, area=(t.active|length == 1)) }}
+  </div>
+  <div class="card col" style="flex:2 1 320px">
+    <h2>From visitor to paying customer</h2>
+    <p class="muted small" style="margin:0">Visitors come from Google Analytics; sign-ups and payments from the products.</p>
+    {% for s in d.funnel %}
+    <div class="col" style="gap:6px">
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="font-weight:500">{{ s.label }}</span><span class="num" style="font-weight:600">{{ s.value }}</span></div>
+      <div class="meter"><i style="width:{{ '%.1f'|format(s.w) }}%;background:{{ ['#3B5BDB','#0B7F80','#1C7C46'][loop.index0] }}"></i></div>
+      <span class="muted small">{{ s.note }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{% if see_revenue %}
+<section class="row">
+  <div class="card col" style="flex:3 1 520px">
+    <div class="chead"><h2>Revenue by product, last 6 months</h2><a href="{{ url_for('revenue_page') }}" style="font-size:13px;font-weight:600">Open Revenue</a></div>
+    <div class="legend">{% for code, name in PRODUCT_NAMES.items() %}<span><i class="dot" style="background:{{ PRODUCT_COLORS[code] }}"></i>{{ name }}</span>{% endfor %}<span><i class="dot" style="background:#B7C0CD"></i>Not matched yet</span></div>
+    <div class="bars" role="img" aria-label="Revenue by month for the last 6 months">
+      {% for m in d.months %}
+      <div class="b"><span class="lab num">{{ m.total_label }}</span>
+        <div class="stack" style="height:{{ m.h }}%">
+          {% for code in PRODUCT_NAMES %}{% if m.per[code] %}<i style="flex:{{ m.per[code] }};background:{{ PRODUCT_COLORS[code] }}" title="{{ PRODUCT_NAMES[code] }} {{ inr(m.per[code]) }}"></i>{% endif %}{% endfor %}
+          {% if m.unmatched > 0 %}<i style="flex:{{ m.unmatched }};background:#B7C0CD" title="Not matched {{ inr(m.unmatched) }}"></i>{% endif %}
+        </div></div>
+      {% endfor %}
+    </div>
+    <div class="blabels">{% for m in d.months %}<span>{{ m.label }}</span>{% endfor %}</div>
+  </div>
+  <div class="card col" style="flex:2 1 320px">
+    <h2>Share of revenue, {{ dict(PERIODS)[period]|lower }}</h2>
+    {% set tot = share|sum(attribute='value') %}
+    {{ charts.donut(charts.product_parts(share), inr((tot * 100)|int, short=True), 'total', fmt=charts.inr_short) }}
+  </div>
+</section>
+{% endif %}
+
+<section class="row">
+  <div class="card col" style="flex:1 1 560px">
+    <div class="chead"><h2>Where your users are, around the world</h2><a href="{{ url_for('locations_page', product=product or None) }}" style="font-size:13px;font-weight:600">Open Locations</a></div>
+    {% if loc.located %}
+    {{ charts.world_map(loc.world, color='#0B7F80', value_name='people', compact=True, labels=5) }}
+    <p class="muted small" style="margin:0">{{ loc.located }} of {{ loc.total }} people have a location · {{ loc.world|length }} countr{{ 'y' if loc.world|length == 1 else 'ies' }} · {{ loc.n_cities }} cities{% if loc.world %} · most in {{ loc.world[0].label }}{% endif %}</p>
+    {% set hw = [] %}{% for w in loc.world[:6] %}{% set _ = hw.append({'label': w.label, 'value': w.n, 'color': '#0B7F80'}) %}{% endfor %}
+    {{ charts.hbars(hw) }}
+    {% else %}<div class="empty">Countries and cities appear once the products send sign-ins (see Locations).</div>{% endif %}
+  </div>
+  <div class="card col" style="flex:1 1 520px">
+    <div class="chead"><h2>Latest activity</h2><a href="{{ url_for('users_page') }}" style="font-size:13px;font-weight:600">All users</a></div>
+    <div class="tablewrap">
+    {% if d.activity %}
+    <table class="t">
+      <thead><tr><th scope="col" style="width:18%">When</th><th scope="col" style="width:34%">Person</th><th scope="col" style="width:22%">Product</th><th scope="col">What happened</th></tr></thead>
+      <tbody>{% for a in d.activity %}<tr>
+        <td class="muted" style="white-space:nowrap">{{ when(a.at) }}</td>
+        <td>{% if a.pid %}<a href="{{ url_for('user_page', pid=a.pid) }}">{{ a.who }}</a>{% else %}{{ a.who }}{% endif %}</td>
+        <td>{{ pchip(a.product) }}</td>
+        <td>{% if a.kind=='failed' %}<span class="chip bad">{{ a.what }}</span>{% elif a.kind=='captured' %}<span class="chip ok">{{ a.what }}</span>{% else %}{{ a.what }}{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<div class="empty">Nothing yet. Activity shows here once the products are connected.</div>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="col" style="gap:10px">
+  <h2>Needs attention</h2>
+  <div class="tiles4">{% for a in d.attention %}<a class="att {{ a.tone }} card" href="{{ a.href }}{{ ('&' if '?' in a.href else '?') ~ 'product=' ~ product if product }}"><span>{{ a.label }}</span><span class="n num">{{ a.value }}</span></a>{% endfor %}</div>
+</section>
+{% endblock %}

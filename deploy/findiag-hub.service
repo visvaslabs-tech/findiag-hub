@@ -1,0 +1,22 @@
+[Unit]
+Description=Findiag admin hub
+After=network.target
+
+[Service]
+Type=simple
+User=findiaghub
+Group=findiaghub
+WorkingDirectory=/var/www/findiag-hub/app
+EnvironmentFile=/var/www/findiag-hub/hub.env
+Environment=HUB_ENV_FILE=/var/www/findiag-hub/hub.env
+ExecStart=/var/www/findiag-hub/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:${HUB_PORT} --access-logfile - app:app
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/findiag-hub/data
+
+[Install]
+WantedBy=multi-user.target

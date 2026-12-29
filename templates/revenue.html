@@ -1,0 +1,84 @@
+{% extends "base.html" %}{% from "_macros.html" import product_seg, period_seg, pchip, pay_status, fresh_line %}
+{% block title %}Revenue{% endblock %}
+{% block main %}
+<header class="top">
+  <div><h1>Revenue</h1><p class="sub">{{ PRODUCT_NAMES.get(product, 'All three products') }} · {{ dict(PERIODS)[period] }} · {{ fresh_line(fresh) }}</p></div>
+  <div class="row" style="gap:10px">{{ product_seg('revenue_page', product, {'period': period}) }}{{ period_seg('revenue_page', period, {'product': product} if product else {}) }}</div>
+</header>
+
+<section class="grid-kpi">
+  {% for k in d.kpis %}<div class="card kpi"><span class="l">{{ k.label }}</span><span class="v num" {% if k.tone=='bad' %}style="color:#C2255C"{% endif %}>{{ k.value }}</span><span class="d {{ k.dir or 'flat' }}" style="font-weight:500">{{ k.note }}</span></div>{% endfor %}
+</section>
+
+<section class="row">
+  <div class="card col" style="flex:3 1 520px">
+    <div class="chead"><h2>Revenue per month, last 12 months</h2><span class="muted small">Hover a point for the amount</span></div>
+    <div class="legend">{% for code in v.trend.series %}<span><i class="dot" style="background:{{ PRODUCT_COLORS[code] }}"></i>{{ PRODUCT_NAMES[code] }}</span>{% endfor %}</div>
+    {{ charts.line(charts.product_series(v.trend.series), v.trend.labels, fmt=charts.inr_short, label_every=1) }}
+  </div>
+  <div class="card col" style="flex:2 1 320px">
+    <h2>Share by product, {{ dict(PERIODS)[period]|lower }}</h2>
+    {% set tot = v.share|sum(attribute='value') %}
+    {{ charts.donut(charts.product_parts(v.share), inr((tot * 100)|int, short=True), 'total', fmt=charts.inr_short) }}
+  </div>
+</section>
+<section class="row">
+  <div class="card col" style="flex:3 1 520px">
+    <h2>Money coming in per {{ v.daily.unit }}</h2>
+    {{ charts.line([{'name': 'Revenue', 'color': '#1C7C46', 'values': v.daily.revenue}], v.daily.labels, fmt=charts.inr_short, area=True) }}
+  </div>
+  <div class="card col" style="flex:2 1 320px">
+    <h2>How people pay</h2>
+    {% if v.methods %}{{ charts.hbars(v.methods, fmt=charts.inr_short) }}{% else %}<div class="empty">No payments in this period.</div>{% endif %}
+    <div class="row" style="gap:8px;margin-top:6px">{% for st in v.status %}<span class="chip {{ {'Paid':'ok','Failed':'bad','Refunded':'warn'}.get(st.label,'info') }}">{{ st.label }} · {{ st.value }}</span>{% endfor %}</div>
+  </div>
+</section>
+
+<section class="row">
+  <div class="card col" style="flex:1 1 100%">
+    <h2>By product and month</h2>
+    <div class="tablewrap"><table class="t">
+      <thead><tr><th scope="col" style="width:24%">Product</th>{% for m in d.months %}<th scope="col" class="r">{{ m }}</th>{% endfor %}<th scope="col" class="r">6 months</th></tr></thead>
+      <tbody>{% for r in d.table %}<tr><th scope="row" style="font-weight:600">{% if r.code %}{{ pchip(r.code) }}{% else %}<a href="{{ url_for('team_page') }}#plans">Not matched yet</a>{% endif %}</th>{% for v in r.vals %}<td class="r num">{{ inr(v) }}</td>{% endfor %}<td class="r num" style="font-weight:600">{{ inr(r.total) }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><th scope="row">Total</th>{% for v in d.totals %}<td class="r num">{{ inr(v) }}</td>{% endfor %}<td class="r num">{{ inr(d.totals|sum) }}</td></tr></tfoot>
+    </table></div>
+  </div>
+  <div class="card col" style="flex:1 1 100%">
+    <h2>By plan, {{ dict(PERIODS)[period]|lower }}</h2>
+    <div class="tablewrap">{% if d.plans %}<table class="t">
+      <thead><tr><th scope="col">Plan</th><th scope="col" class="r">Payers</th><th scope="col" class="r">Revenue</th></tr></thead>
+      <tbody>{% for p in d.plans %}<tr><td><div style="font-weight:500">{{ p.plan }}</div><div class="small muted">{{ PRODUCT_NAMES.get(p.product, 'Not matched yet') }}</div></td><td class="r num">{{ p.people }}</td><td class="r num">{{ inr(p.net) }}</td></tr>{% endfor %}</tbody>
+    </table>{% else %}<div class="empty">No payments in this period.</div>{% endif %}</div>
+  </div>
+</section>
+
+<section class="card col">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+    <h2>Payments</h2>
+    <form method="get" class="row" style="gap:8px;align-items:center">
+      {% if product %}<input type="hidden" name="product" value="{{ product }}">{% endif %}<input type="hidden" name="period" value="{{ period }}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Name, email or payment id" aria-label="Search payments" style="width:240px">
+      <select name="status" aria-label="Status">
+        {% for v, l in [('', 'All statuses'), ('captured', 'Paid'), ('failed', 'Failed'), ('refunded', 'Refunded'), ('unmatched', 'Not matched to a product')] %}<option value="{{ v }}" {{ 'selected' if status==v }}>{{ l }}</option>{% endfor %}
+      </select>
+      <button class="btn">Show</button>
+      <a class="btn" href="{{ url_for('revenue_csv', product=product or None, period=period, status=status or None) }}">Download for Excel</a>
+    </form>
+  </div>
+  <div class="tablewrap">{% if rows %}<table class="t">
+    <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">Product</th><th scope="col">Plan</th><th scope="col" class="r">Amount</th><th scope="col">Status</th><th scope="col">Method</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td class="muted" style="white-space:nowrap">{{ when(r.created_at) }}</td>
+      <td>{% if r.person_id %}<a href="{{ url_for('user_page', pid=r.person_id) }}">{{ r.name or r.email }}</a>{% else %}<span class="muted">{{ r.email or 'Unknown payer' }}</span>{% endif %}</td>
+      <td>{{ pchip(r.product) }}</td><td>{{ r.plan_name or '—' }}</td>
+      <td class="r num">{{ inr(r.amount_paise) }}{% if r.refunded_paise %}<div class="small muted">−{{ inr(r.refunded_paise) }} refunded</div>{% endif %}</td>
+      <td>{{ pay_status(r.status) }}</td><td class="muted">{{ r.method or '—' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>{% else %}<div class="empty">No payments match.{% if not fresh.razorpay %} Razorpay isn't connected yet — see INSTALL.md, step 6.{% endif %}</div>{% endif %}</div>
+  {% set pages = ((total + 24) // 25) %}
+  {% if pages > 1 %}<div class="pager"><span>{{ total }} payments · page {{ page }} of {{ pages }}</span><span class="row" style="gap:8px">
+    {% if page > 1 %}<a class="btn small" href="{{ url_for('revenue_page', product=product or None, period=period, status=status or None, q=q or None, page=page-1) }}">Previous</a>{% endif %}
+    {% if page < pages %}<a class="btn small" href="{{ url_for('revenue_page', product=product or None, period=period, status=status or None, q=q or None, page=page+1) }}">Next</a>{% endif %}
+  </span></div>{% endif %}
+</section>
+{% endblock %}

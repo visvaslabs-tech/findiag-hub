@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% from "_macros.html" import pchip, pay_status %}
+{% block title %}{{ d.p.name or d.p.email }}{% endblock %}
+{% block main %}
+<p style="margin:0"><a href="{{ url_for('users_page') }}" style="font-size:13px;font-weight:600">← All users</a></p>
+<header class="top">
+  <div><h1>{{ d.p.name or d.p.email }}</h1>
+    <p class="sub">{{ d.p.email }}{% if d.p.city %} · {{ d.p.city }}{% endif %}{% if d.p.country %}, {{ d.p.country }}{% endif %} · first seen {{ date_label(d.p.first_seen) }}</p></div>
+  <div class="row" style="gap:8px">
+    <a class="btn" href="{{ url_for('user_export', pid=d.p.id) }}">Download their data</a>
+  </div>
+</header>
+<section class="grid-kpi">
+  {% if see_revenue %}<div class="card kpi"><span class="l">Total paid</span><span class="v num">{{ inr(d.total_paid) }}</span></div>{% endif %}
+  <div class="card kpi"><span class="l">Time spent, 30 days</span><span class="v num">{{ minutes_label(d.minutes30) }}</span></div>
+  <div class="card kpi"><span class="l">Sign-ins recorded</span><span class="v num">{{ count(d.logins) }}</span></div>
+  <div class="card kpi"><span class="l">Products used</span><span class="v num">{{ d.n_products }} of 3</span></div>
+</section>
+<section class="row">
+  {% for cd in d.cards %}
+  <div class="card pcard" style="--c:{{ PRODUCT_COLORS[cd.code] }};flex:1 1 260px">
+    <h2>{{ cd.name }}</h2>
+    {% if cd.member %}
+    <dl class="kv">
+      <dt>Signed up</dt><dd>{{ date_label(cd.signed) }}</dd>
+      <dt>Last seen</dt><dd>{{ when(cd.seen) }}</dd>
+      <dt>Plan</dt><dd>{{ cd.plan or '—' }}</dd>
+      <dt>Status</dt><dd>{{ cd.status or '—' }}</dd>
+      {% if cd.renews %}<dt>Renews</dt><dd>{{ date_label(cd.renews) }}</dd>{% endif %}
+      <dt>Sign-ins</dt><dd class="num">{{ cd.logins }}</dd>
+      <dt>Time, 30 days</dt><dd class="num">{{ minutes_label(cd.minutes) }}</dd>
+      {% if see_revenue %}<dt>Paid</dt><dd class="num">{{ inr(cd.paid) }}</dd>{% endif %}
+    </dl>
+    {% if cd.test %}<span class="chip warn">Test account, left out of totals</span>{% endif %}
+    {% else %}<p class="muted" style="margin:0">Not signed up. A chance to offer it.</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+<section class="row">
+  <div class="card col" style="flex:3 1 480px">
+    <h2>Everything they did, newest first</h2>
+    {% if d.timeline %}<ul class="timeline">{% for t in d.timeline %}<li><span class="w">{{ when(t.at) }}</span><span>{{ pchip(t.product) }}</span><span>{{ t.what }}</span></li>{% endfor %}</ul>
+    {% else %}<div class="empty">No activity recorded yet.</div>{% endif %}
+  </div>
+  <div class="col" style="flex:2 1 320px">
+    <div class="card col">
+      <h2>Places they used</h2>
+      {% if places %}
+      {% set pb = [] %}{% for pl in places %}{% if pl.lat is not none %}{% set _ = pb.append({'label': pl.city ~ (', ' ~ pl.region if pl.region else ''), 'n': pl.times, 'lat': pl.lat, 'lon': pl.lon, 'cc': pl.cc if pl.cc != 'IN' else '', 'color': PRODUCT_COLORS.get(pl.product, '#E8590C')}) %}{% endif %}{% endfor %}
+      {% set abroad = places|selectattr('cc')|rejectattr('cc', 'equalto', 'IN')|list %}
+      {% if pb and abroad %}{{ charts.world_map(pb, compact=True, value_name='visits', labels=4) }}
+      {% elif pb %}<div style="max-width:300px;align-self:center;width:100%">{{ charts.india_map({}, pb, compact=True, value_name='visits') }}</div>{% endif %}
+      <div>{% for pl in places %}<div class="place"><span><b>{{ pl.city or 'City not known' }}</b>{% if pl.region %}<span class="muted">, {{ pl.region }}</span>{% endif %}{% if pl.country and pl.country != 'India' %}<span class="muted">, {{ pl.country }}</span>{% endif %}<br><span class="small muted">{{ pl.times }} visit{{ 's' if pl.times != 1 }} · first {{ date_label(pl.first_at) }} · last {{ when(pl.last_at) }}</span></span><span>{{ pchip(pl.product) }}</span></div>{% endfor %}</div>
+      <p class="muted small" style="margin:0">City only, from their sign-ins. No exact position is ever recorded.</p>
+      {% else %}<div class="empty">No city recorded for this person yet.</div>{% endif %}
+    </div>
+    <div class="card col">
+      <h2>Minutes per day, last 14 days</h2>
+      <div class="bars" style="height:150px;gap:6px" role="img" aria-label="Minutes spent per day over the last 14 days">
+        {% for day in d.days %}<div class="b"><div class="stack" style="height:{{ '%.1f'|format(day.h) }}%">{% for code in PRODUCT_NAMES %}{% if day.per.get(code) %}<i style="flex:{{ day.per[code] }};background:{{ PRODUCT_COLORS[code] }}" title="{{ PRODUCT_NAMES[code] }}: {{ day.per[code] }} min"></i>{% endif %}{% endfor %}</div></div>{% endfor %}
+      </div>
+      <div class="blabels" style="gap:6px">{% for day in d.days %}<span>{{ day.label }}</span>{% endfor %}</div>
+    </div>
+    {% if see_revenue %}<div class="card col">
+      <h2>Payments</h2>
+      {% if d.payments %}<div class="tablewrap"><table class="t"><thead><tr><th scope="col">When</th><th scope="col">Product</th><th scope="col" class="r">Amount</th><th scope="col">Status</th></tr></thead>
+      <tbody>{% for x in d.payments %}<tr><td class="muted">{{ date_label(x.created_at) }}</td><td>{{ pchip(x.product) }}</td><td class="r num">{{ inr(x.amount_paise) }}</td><td>{{ pay_status(x.status) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}<div class="empty">No payments.</div>{% endif %}
+    </div>{% endif %}
+    {% if me.role == 'owner' %}<div class="card col">
+      <h2>Remove from the hub</h2>
+      <p class="muted small" style="margin:0">For a privacy request. Deletes their activity here and ignores anything new about them. Their accounts in the products are not touched; payments stay for the company's accounts without their name.</p>
+      <form method="post" action="{{ url_for('user_remove', pid=d.p.id) }}" class="row" style="gap:8px;align-items:flex-end">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label>Type REMOVE to confirm<input type="text" name="confirm" autocomplete="off" style="width:160px"></label>
+        <button class="btn danger">Remove from hub</button>
+      </form>
+    </div>{% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Team & access{% endblock %}
+{% block main %}
+<header class="top"><div><h1>Team &amp; access</h1><p class="sub">{{ seats }} of {{ MAX_SEATS }} places used. Everyone signs in with a password and a code from their phone.</p></div></header>
+
+{% if new_link %}<section class="card col" style="border-color:#91A7FF;background:#F5F7FF">
+  <h2>Set-up link for {{ new_link.name }}</h2>
+  <p class="muted small" style="margin:0">Send this link to them yourself (WhatsApp or email). It works once, for 48 hours. They choose their password and connect their phone app.</p>
+  <input type="text" readonly value="{{ new_link.link }}" aria-label="Set-up link" style="width:100%;font-family:'IBM Plex Mono',monospace;font-size:13px">
+</section>{% endif %}
+
+<section class="row">
+  <div class="card col" style="flex:3 1 560px">
+    <h2>People</h2>
+    <div class="tablewrap"><table class="t">
+      <thead><tr><th scope="col" style="width:30%">Person</th><th scope="col">Access</th><th scope="col">Phone code</th><th scope="col">Last sign-in</th>{% if me.role=='owner' %}<th scope="col">Change</th>{% endif %}</tr></thead>
+      <tbody>{% for a in admins %}<tr>
+        <td><b>{{ a.name or a.email }}</b><div class="small muted">{{ a.email }}</div></td>
+        <td>{{ ROLES[a.role] }}</td>
+        <td>{% if a.totp_on %}<span class="chip ok">On</span>{% else %}<span class="chip warn">Set-up link not used yet</span>{% endif %}</td>
+        <td class="muted">{{ when(a.last_signin) }}</td>
+        {% if me.role=='owner' %}<td>{% if a.role != 'owner' %}<details><summary>Change</summary>
+          <div class="col" style="gap:8px;margin-top:8px;min-width:220px">
+          <form method="post" action="{{ url_for('team_change', aid=a.id) }}" class="row" style="gap:6px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="role">
+            <select name="role" aria-label="Access">{% for r in ['full','limited'] %}<option value="{{ r }}" {{ 'selected' if a.role==r }}>{{ ROLES[r] }}</option>{% endfor %}</select><button class="btn small">Save</button></form>
+          <form method="post" action="{{ url_for('team_change', aid=a.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="new_link"><button class="btn small">New set-up link (lost phone)</button></form>
+          <form method="post" action="{{ url_for('team_change', aid=a.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="remove"><button class="btn small danger">Remove access</button></form>
+          </div></details>{% else %}<span class="small muted">Owner</span>{% endif %}</td>{% endif %}
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  {% if me.role=='owner' %}<div class="card col" style="flex:2 1 320px">
+    <h2>Add someone</h2>
+    {% if seats >= MAX_SEATS %}<p class="muted">All {{ MAX_SEATS }} places are used. Remove someone to add a new person.</p>{% else %}
+    <form method="post" action="{{ url_for('team_invite') }}" class="col" style="gap:12px">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Name<input type="text" name="name" required></label>
+      <label>Email<input type="email" name="email" required></label>
+      <label>Access<select name="role"><option value="full">Full access (everything except this page)</option><option value="limited" selected>Users &amp; traffic, no revenue</option></select></label>
+      <button class="btn primary">Make set-up link</button>
+    </form>{% endif %}
+  </div>{% endif %}
+</section>
+
+<section class="card col" id="plans">
+  <h2>Which product each payment belongs to</h2>
+  <p class="muted small" style="margin:0">All three products use one Razorpay account. Each Razorpay plan (or payment description) is matched to a product here. Guesses come from the plan's name; confirm them.</p>
+  <div class="tablewrap">{% if plans %}<table class="t">
+    <thead><tr><th scope="col" style="width:40%">Razorpay plan or description</th><th scope="col" class="r">Payments</th>{% if see_revenue %}<th scope="col" class="r">Revenue</th>{% endif %}<th scope="col">Product</th></tr></thead>
+    <tbody>{% for p in plans %}<tr>
+      <td><b>{{ p.label or p.match_key }}</b><div class="small muted num">{{ p.match_key if not p.match_key.startswith('desc:') else 'payment description' }}</div></td>
+      <td class="r num">{{ p.seen_count }}</td>{% if see_revenue %}<td class="r num">{{ inr(p.net) }}</td>{% endif %}
+      <td>{% if me.role=='owner' %}<form method="post" action="{{ url_for('team_plan') }}" class="row" style="gap:6px;align-items:center">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="match_key" value="{{ p.match_key }}">
+          <select name="product" aria-label="Product for {{ p.label }}"><option value="">Not matched</option>{% for code, name in PRODUCT_NAMES.items() %}<option value="{{ code }}" {{ 'selected' if p.product==code }}>{{ name }}</option>{% endfor %}</select>
+          <button class="btn small">{{ 'Confirm' if p.guessed else 'Save' }}</button>
+          {% if not p.product %}<span class="chip bad">Needs a product</span>{% elif p.guessed %}<span class="chip warn">Guessed</span>{% endif %}
+        </form>{% else %}{{ PRODUCT_NAMES.get(p.product, 'Not matched') }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>{% else %}<div class="empty">Plans appear here after the first Razorpay read (INSTALL.md, step 6).</div>{% endif %}</div>
+</section>
+
+<section class="row" id="privacy">
+  <div class="card col" style="flex:2 1 360px">
+    <h2>Privacy</h2>
+    <ul class="steps" style="list-style:disc">
+      <li>No passwords, typed text or page contents are recorded.</li>
+      <li>Product users' IP addresses are never stored. Location is city level only: the address is used once to find the city, then thrown away.</li>
+      <li>Everything stays on Findiag's own server.</li>
+      <li>Anyone can be removed on request (open the person, then Remove from hub).</li>
+    </ul>
+    {% if me.role=='owner' %}<form method="post" action="{{ url_for('team_privacy') }}" class="row" style="gap:8px;align-items:flex-end">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Keep detailed activity for<select name="retention" style="min-width:300px">{% for m in ['6','12','24'] %}<option value="{{ m }}" {{ 'selected' if retention==m }}>{{ m }} months, then monthly totals only</option>{% endfor %}</select></label>
+      <button class="btn">Save</button>
+    </form>
+    <form method="post" action="{{ url_for('team_privacy') }}" class="row" style="gap:8px;align-items:center">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="geo" value="{{ '0' if geo_on else '1' }}">
+      <span style="font-size:13.5px">City from sign-ins: <b>{{ 'On' if geo_on else 'Off' }}</b></span>
+      <button class="btn small">{{ 'Switch off' if geo_on else 'Switch on' }}</button>
+    </form>{% else %}<p class="small muted" style="margin:0">Detailed activity is kept for {{ retention }} months, then only monthly totals.</p>{% endif %}
+  </div>
+  <div class="card col" style="flex:3 1 480px">
+    <h2>Hub sign-ins</h2>
+    <div class="tablewrap"><table class="t"><thead><tr><th scope="col">When</th><th scope="col">Email</th><th scope="col">Result</th><th scope="col">Network</th></tr></thead>
+    <tbody>{% for l in log %}<tr><td class="muted">{{ when(l.at) }}</td><td>{{ l.email }}</td><td>{% if l.ok %}<span class="chip ok">{{ l.note or 'Signed in' }}</span>{% else %}<span class="chip bad">{{ l.note or 'Failed' }}</span>{% endif %}</td><td class="muted num">{{ l.ip or '—' }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No sign-ins yet.</td></tr>{% endfor %}</tbody></table></div>
+  </div>
+</section>
+{% endblock %}

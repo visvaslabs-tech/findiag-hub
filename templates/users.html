@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% from "_macros.html" import product_seg, pchip %}
+{% block title %}Users{% endblock %}
+{% block main %}
+<header class="top">
+  <div><h1>Users</h1><p class="sub">Everyone who signed up to any of the three products, matched by email.</p></div>
+  <div>{{ product_seg('users_page', product, {'filter': flt} if flt else {}) }}</div>
+</header>
+<section class="grid-kpi">
+  <a class="card kpi" href="{{ url_for('users_page', product=product or None) }}"><span class="l">Everyone</span><span class="v num">{{ count(counts['']) }}</span></a>
+  <a class="card kpi" href="{{ url_for('users_page', product=product or None, filter='paying') }}"><span class="l">Paying now</span><span class="v num">{{ count(counts['paying']) }}</span></a>
+  <div class="card kpi"><span class="l">Active in the last 30 days</span><span class="v num">{{ count(active) }}</span></div>
+  <a class="card kpi" href="{{ url_for('users_page', filter='multi') }}"><span class="l">Use more than one product</span><span class="v num">{{ count(counts['multi']) }}</span></a>
+</section>
+<section class="row">
+  <div class="card col" style="flex:3 1 520px">
+    <div class="chead"><h2>New sign-ups per week</h2><span class="muted small">Last 12 weeks · hover a bar</span></div>
+    <div class="legend">{% for code, name in PRODUCT_NAMES.items() %}{% if not product or product==code %}<span><i class="dot" style="background:{{ PRODUCT_COLORS[code] }}"></i>{{ name }}</span>{% endif %}{% endfor %}</div>
+    {{ charts.stacked_bars(v.weekly, PRODUCT_NAMES|list, PRODUCT_COLORS, PRODUCT_NAMES) }}
+  </div>
+  <div class="card col" style="flex:2 1 320px">
+    <h2>Active people per day, last 30 days</h2>
+    {{ charts.line([{'name': 'Active people', 'color': '#0B7F80', 'values': v.trend.active_total}], v.trend.labels, area=True, width=440, height=260) }}
+  </div>
+</section>
+<section class="row">
+  <div class="card col" style="flex:1 1 560px">
+    <div class="chead"><h2>When people sign in</h2><span class="muted small">Last 90 days, India time · darker = more sign-ins</span></div>
+    {{ charts.heatmap(v.heat, WEEKDAYS, charts.HOURS, color='#6047C2', title_fmt=charts.signin_title, col_every=3) }}
+  </div>
+  <div class="card col" style="flex:1 1 560px">
+    <div class="chead"><h2>Do people come back?</h2></div>
+    <p class="muted small" style="margin:0">Of everyone who signed up in a month, the share still active 1, 2, 3… months later.</p>
+    <div class="tablewrap"><table class="t cohort">
+      <thead><tr><th scope="col">Joined</th><th scope="col" class="r">People</th>{% for i in range(v.cohorts|length) %}<th scope="col" class="r">{{ 'Month 1' if i==0 else '+' ~ i }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in v.cohorts %}<tr><th scope="row" style="font-weight:500;white-space:nowrap">{{ r.label }}</th><td class="r num">{{ r.size }}</td>
+        {% for cell in r.cells %}<td class="c" style="background:rgba(59,91,219,{{ '%.2f'|format(0.06 + cell.pct/100*0.8) if r.size else 0 }});color:{{ '#fff' if cell.pct > 55 else '#101B2B' }}" title="{{ cell.n }} of {{ r.size }}">{{ '%.0f'|format(cell.pct) if r.size else '—' }}%</td>{% endfor %}
+        {% for i in range(v.cohorts|length - r.cells|length) %}<td></td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</section>
+<section class="card col">
+  <form method="get" class="row" style="gap:8px;align-items:center;justify-content:space-between">
+    <div class="row" style="gap:8px;align-items:center">
+      {% if product %}<input type="hidden" name="product" value="{{ product }}">{% endif %}{% if flt %}<input type="hidden" name="filter" value="{{ flt }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}" placeholder="Search name or email" aria-label="Search users" style="width:260px"><button class="btn">Search</button>
+    </div>
+    <a class="btn" href="{{ url_for('users_csv', product=product or None, filter=flt or None, q=q or None) }}">Download for Excel</a>
+  </form>
+  <div class="seg" aria-label="Show">
+    {% for k, l in [('', 'Everyone'), ('paying', 'Paying'), ('never_paid', 'Never paid'), ('inactive', 'Paying, not seen 30 days'), ('failed', 'Payment failed'), ('multi', 'More than one product')] %}
+    <a href="{{ url_for('users_page', product=product or None, filter=k or None, q=q or None) }}" class="{{ 'on' if flt==k }}">{{ l }} <span class="num muted" style="margin-left:6px">{{ count(counts[k]) }}</span></a>{% endfor %}
+  </div>
+  <div class="tablewrap">{% if rows %}<table class="t">
+    <thead><tr><th scope="col" style="width:26%">Person</th><th scope="col">Products</th><th scope="col">Signed up</th><th scope="col">Last seen</th><th scope="col" class="r">Time, 30 days</th>{% if see_revenue %}<th scope="col" class="r">Total paid</th>{% endif %}<th scope="col">Status</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><a href="{{ url_for('user_page', pid=r.id) }}" style="font-weight:600">{{ r.name or r.email }}</a>{% if r.name %}<div class="small muted">{{ r.email }}</div>{% endif %}{% if r.city %}<div class="small muted">{{ r.city }}</div>{% endif %}</td>
+      <td>{% for p in r.products %}{{ pchip(p) }}{% endfor %}</td>
+      <td class="muted" style="white-space:nowrap">{{ date_label(r.signed) }}</td>
+      <td class="muted" style="white-space:nowrap">{{ when(r.seen) }}</td>
+      <td class="r num">{{ minutes_label(r.minutes) if r.minutes else '—' }}</td>
+      {% if see_revenue %}<td class="r num">{{ inr(r.paid) if r.paid else '—' }}</td>{% endif %}
+      <td><span class="chip {{ r.tone }}">{{ r.status }}</span></td>
+    </tr>{% endfor %}</tbody>
+  </table>{% else %}<div class="empty">No one matches.</div>{% endif %}</div>
+  {% set pages = ((total + per - 1) // per) %}
+  {% if pages > 1 %}<div class="pager"><span>{{ count(total) }} people · page {{ page }} of {{ pages }}</span><span class="row" style="gap:8px">
+    {% if page > 1 %}<a class="btn small" href="{{ url_for('users_page', product=product or None, filter=flt or None, q=q or None, page=page-1) }}">Previous</a>{% endif %}
+    {% if page < pages %}<a class="btn small" href="{{ url_for('users_page', product=product or None, filter=flt or None, q=q or None, page=page+1) }}">Next</a>{% endif %}
+  </span></div>{% endif %}
+</section>
+{% endblock %}

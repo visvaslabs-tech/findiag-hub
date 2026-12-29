@@ -1,0 +1,1 @@
+"""Findiag admin hub."""

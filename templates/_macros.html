@@ -1,0 +1,21 @@
+{% macro product_seg(endpoint, product, extra={}) -%}
+<div class="seg" aria-label="Product">
+  <a href="{{ url_for(endpoint, **dict(extra)) }}" class="{{ 'on' if not product }}">All products</a>
+  {% for code, name in PRODUCT_NAMES.items() %}<a href="{{ url_for(endpoint, product=code, **dict(extra)) }}" class="{{ 'on' if product==code }}">{{ name }}</a>{% endfor %}
+</div>
+{%- endmacro %}
+{% macro period_seg(endpoint, period, extra={}) -%}
+<div class="seg" aria-label="Period">
+  {% for code, label in PERIODS %}<a href="{{ url_for(endpoint, period=code, **dict(extra)) }}" class="{{ 'on' if period==code }}">{{ label }}</a>{% endfor %}
+</div>
+{%- endmacro %}
+{% macro pchip(code) -%}
+<span class="pchip"><i class="dot" style="background:{{ PRODUCT_COLORS.get(code, '#9AA5B5') }}"></i>{{ PRODUCT_NAMES.get(code, 'Not matched') }}</span>
+{%- endmacro %}
+{% macro pay_status(s) -%}
+{% set m = {'captured':('Paid','ok'),'failed':('Failed','bad'),'refunded':('Refunded','warn'),'authorized':('Started','info'),'created':('Started','info')} %}
+{% set x = m.get(s, (s or '—', 'muted')) %}<span class="chip {{ x[1] }}">{{ x[0] }}</span>
+{%- endmacro %}
+{% macro fresh_line(fresh) -%}
+<span class="fresh">Products checked {{ ago(fresh.products) }}{% if see_revenue %} · Razorpay {{ ago(fresh.razorpay) }}{% endif %}</span>
+{%- endmacro %}

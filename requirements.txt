@@ -1,0 +1,6 @@
+Flask>=3.0
+gunicorn>=21.2
+segno>=1.5
+google-auth>=2.20
+requests>=2.31
+maxminddb>=2.4

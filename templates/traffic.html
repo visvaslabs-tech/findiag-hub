@@ -1,0 +1,87 @@
+{% extends "base.html" %}{% from "_macros.html" import product_seg %}
+{% block title %}Website traffic{% endblock %}
+{% block main %}
+<header class="top">
+  <div><h1>Website traffic</h1><p class="sub">From Google Analytics · last 30 days{% if d.last %} · read {{ ago(d.last) }}{% endif %}</p></div>
+  <div>{{ product_seg('traffic_page', product) }}</div>
+</header>
+{% if not d.has_data %}
+<section class="card col" style="max-width:820px">
+  <h2>Google Analytics isn't connected yet</h2>
+  <p class="muted" style="margin:0">The three sites already send visits to Google Analytics. The hub only needs permission to read the totals. Nothing about a single visitor comes into the hub.</p>
+  <ol class="steps">
+    <li>In Google Analytics, add <b>sales@askmycfo.ai</b> as Administrator on each of the three properties.</li>
+    <li>In Google Cloud (signed in as sales@askmycfo.ai), create a service account and download its JSON key.</li>
+    <li>In each GA property: Admin → Property access management → add the service account's email as <b>Viewer</b>.</li>
+    <li>Upload the JSON key to the server as <code>/var/www/findiag-hub/data/ga-service-account.json</code> (WinSCP), then run the two commands in INSTALL.md, step 8.</li>
+    <li>On <a href="{{ url_for('products_page') }}">Products</a>, enter each site's GA property id (Admin → Property details, numbers only).</li>
+  </ol>
+  <p class="small muted" style="margin:0">Key file on the server: {{ 'found' if ga_key else 'not found yet' }} · Property ids saved: {{ props.values()|select|list|length }} of 3</p>
+</section>
+{% else %}
+<section class="grid-kpi">{% for k in d.kpis %}<div class="card kpi"><span class="l">{{ k.label }}</span><span class="v num">{{ k.value }}</span><span class="d {{ k.dir }}">{{ k.delta }}{% if k.delta and k.dir not in ('flat','none') %} <span>vs previous 30 days</span>{% endif %}</span></div>{% endfor %}</section>
+<section class="row">
+  <div class="card col" style="flex:3 1 600px">
+    <div class="chead"><h2>Visitors from around the world</h2><span class="muted small">{{ d.n_countries }} countries · last 30 days · hover a circle</span></div>
+    {% set wb = [] %}{% for x in d.countries %}{% set _ = wb.append({'cc': x.cc, 'n': x.visitors, 'label': x.label}) %}{% endfor %}
+    {{ charts.world_map(wb) }}
+    <p class="muted small" style="margin:0">Circle size = visitors. Countries come from Google Analytics; no single visitor is ever shown.</p>
+  </div>
+  <div class="card col" style="flex:2 1 300px">
+    <h2>By continent</h2>
+    {% set ct = [] %}{% set pal2 = ['#3B5BDB','#0B7F80','#E8590C','#6047C2','#C2255C','#1C7C46','#A15C00'] %}
+    {% for r in d.continents %}{% if r.visitors %}{% set _ = ct.append({'label': r.label, 'value': r.visitors, 'color': pal2[loop.index0 % 7]}) %}{% endif %}{% endfor %}
+    {{ charts.donut(ct, count(ct|sum(attribute='value')), 'visitors') }}
+    <h2 style="margin-top:8px">Top countries</h2>
+    {% set tc = [] %}{% for x in d.countries[:6] %}{% set _ = tc.append({'label': x.label, 'value': x.visitors, 'color': '#3B5BDB'}) %}{% endfor %}
+    {{ charts.hbars(tc) }}
+  </div>
+</section>
+<section class="card col">
+  <div class="chead"><h2>Every country</h2><span class="muted small">Visitors from Google Analytics · sign-ups and payments from the products</span></div>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th scope="col" style="width:26%">Country</th><th scope="col" class="r">Visitors</th><th scope="col" style="width:22%">Share</th><th scope="col" class="r">Visits</th><th scope="col" class="r">Sign-ups, 30 days</th><th scope="col" class="r">People who paid</th>{% if see_revenue %}<th scope="col" class="r">Revenue, all time</th>{% endif %}</tr></thead>
+    <tbody>{% for x in d.countries[:25] %}<tr><th scope="row" style="font-weight:500">{{ x.label }}</th><td class="r num">{{ count(x.visitors) }}</td>
+      <td><div class="hb" style="grid-template-columns:1fr auto"><span class="ht"><i style="width:{{ '%.1f'|format(x.share) }}%;background:#3B5BDB"></i></span><span class="num small">{{ '%.1f'|format(x.share) }}%</span></div></td>
+      <td class="r num">{{ count(x.sessions) }}</td><td class="r num">{{ x.signups or '—' }}</td><td class="r num">{{ x.paid or '—' }}</td>{% if see_revenue %}<td class="r num">{{ inr(x.revenue) if x.revenue else '—' }}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if d.countries|length > 25 %}<details><summary>Show all {{ d.countries|length }} countries</summary>
+    <div class="tablewrap"><table class="t"><tbody>{% for x in d.countries[25:] %}<tr><th scope="row" style="font-weight:500;width:40%">{{ x.label }}</th><td class="r num">{{ count(x.visitors) }}</td><td class="r num">{{ '%.1f'|format(x.share) }}%</td></tr>{% endfor %}</tbody></table></div>
+  </details>{% endif %}
+</section>
+<section class="card col">
+  <h2>Visitors per week</h2>
+  <div class="legend">{% for code, name in PRODUCT_NAMES.items() %}{% if not product or product==code %}<span><i class="dot" style="background:{{ PRODUCT_COLORS[code] }}"></i>{{ name }}</span>{% endif %}{% endfor %}</div>
+  <div class="bars" role="img" aria-label="Visitors per week, last 12 weeks">
+    {% for w in d.weeks %}<div class="b"><span class="lab num">{{ count(w.total) if w.total else '' }}</span><div class="stack" style="height:{{ '%.1f'|format(w.h) }}%">{% for code, v in w.per.items() %}{% if v %}<i style="flex:{{ v }};background:{{ PRODUCT_COLORS[code] }}" title="{{ PRODUCT_NAMES[code] }}: {{ v }}"></i>{% endif %}{% endfor %}</div></div>{% endfor %}
+  </div>
+  <div class="blabels">{% for w in d.weeks %}<span>{{ w.label }}</span>{% endfor %}</div>
+</section>
+<section class="row">
+<div class="card col" style="flex:2 1 320px">
+  <h2>Visitors by source</h2>
+  {% set srcs = [] %}{% set pal = ['#3B5BDB','#0B7F80','#E8590C','#6047C2','#C2255C','#1C7C46','#A15C00','#566275','#91A7FF','#63E6BE'] %}
+  {% for r in d.sources %}{% if r.visitors %}{% set _ = srcs.append({'label': r.label, 'value': r.visitors, 'color': pal[loop.index0 % 10]}) %}{% endif %}{% endfor %}
+  {{ charts.donut(srcs, count(srcs|sum(attribute='value')), 'visitors') }}
+</div>
+<div class="card col" style="flex:3 1 520px">
+  <h2>Where visitors came from, and who paid</h2>
+  <p class="muted small" style="margin:0">Visitors from Google Analytics. Sign-ups, paid and revenue from the products, when they tell the hub where a new account came from.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th scope="col" style="width:30%">Source</th><th scope="col" class="r">Visitors</th><th scope="col" class="r">Sign-ups</th><th scope="col" class="r">Paid</th>{% if see_revenue %}<th scope="col" class="r">Revenue</th>{% endif %}</tr></thead>
+    <tbody>{% for r in d.sources %}<tr><th scope="row" style="font-weight:500">{{ r.label }}</th><td class="r num">{{ count(r.visitors) }}</td><td class="r num">{{ r.signups }}</td><td class="r num">{{ r.paid }}</td>{% if see_revenue %}<td class="r num">{{ inr(r.revenue) }}</td>{% endif %}</tr>{% endfor %}</tbody>
+    <tfoot><tr><th scope="row">Total</th><td class="r num">{{ count(d.sources|sum(attribute='visitors')) }}</td><td class="r num">{{ d.sources|sum(attribute='signups') }}</td><td class="r num">{{ d.sources|sum(attribute='paid') }}</td>{% if see_revenue %}<td class="r num">{{ inr(d.sources|sum(attribute='revenue')) }}</td>{% endif %}</tr></tfoot>
+  </table></div>
+</div>
+</section>
+<section class="row">
+  <div class="card col" style="flex:2 1 380px"><h2>Top pages</h2>
+    {% set pr = [] %}{% for r in d.pages %}{% set _ = pr.append({'label': r.label, 'value': r.views or 0, 'color': '#3B5BDB'}) %}{% endfor %}{{ charts.hbars(pr) }}</div>
+  <div class="card col" style="flex:1 1 260px"><h2>Top cities (Google Analytics)</h2>
+    {% set cr = [] %}{% for r in d.cities %}{% set _ = cr.append({'label': r.label, 'value': r.visitors or 0, 'color': '#0B7F80'}) %}{% endfor %}{{ charts.hbars(cr) }}</div>
+  <div class="card col" style="flex:1 1 260px"><h2>Phone or computer</h2>
+    {% set dv = [] %}{% for r in d.devices %}{% set _ = dv.append({'label': r.label|capitalize, 'value': r.visitors or 0, 'color': ['#3B5BDB','#0B7F80','#E8590C','#6047C2','#566275'][loop.index0 % 5]}) %}{% endfor %}
+    {{ charts.donut(dv, '%.0f%%'|format(d.devices[0].pct) if d.devices else '', (d.devices[0].label ~ ' share') if d.devices else '', size=150) }}</div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+# Only for later, when the hub gets its own address (INSTALL.md, "Later: a web address").
+# Copy to /etc/nginx/sites-available/findiag-hub, replace hub.example.com, then:
+#   ln -s /etc/nginx/sites-available/findiag-hub /etc/nginx/sites-enabled/
+#   nginx -t && systemctl reload nginx && certbot --nginx -d hub.example.com
+server {
+    listen 80;
+    server_name hub.example.com;
+
+    location = /ingest { deny all; }      # products send events on 127.0.0.1 only
+
+    location / {
+        proxy_pass http://127.0.0.1:8091;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
