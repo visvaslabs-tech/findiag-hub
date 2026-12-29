@@ -125,13 +125,22 @@ systemctl status findiag-hub --no-pager           # is the hub running
 ## Updating later
 Upload the new ZIP and paste step 2 again. Your data, settings and accounts stay. A copy of the old code and database is kept in `/var/www/findiag-hub/backups/`.
 
-## Later: a web address for the team
-Team members can't use the tunnel without the server password, so give the hub its own address once you choose one, for example `hub.askmycfo.ai`:
+## Open the hub in any browser (its own web address)
+**No domain? Use the free address.** On the server:
+```
+cd /var/www/findiag-hub/app && bash deploy/add-web-address.sh auto
+```
+It gives the hub a free address made from the server's IP (like `hub.72-60-10-25.sslip.io`), with https. Open the address it prints. Nothing to buy or set up.
 
-1. Add a DNS **A record** for it, pointing to the server's IP.
-2. Use `deploy/nginx-hub.conf.example`. The commands are inside the file; this adds a new site and doesn't change the others.
-3. In `hub.env`, set `HUB_PUBLIC_URL=https://hub.askmycfo.ai` and `HUB_COOKIE_SECURE=1`.
-4. Run `systemctl restart findiag-hub`.
+**Your own name instead (optional):**
+1. Hostinger → **Domains → askmycfo.ai → DNS / Nameservers** → add a record:
+   Type **A**, Name **hub**, Points to **your server's IP** (the same IP as askmycfo.ai), TTL **300**. Wait 5–30 minutes.
+2. On the server:
+   ```
+   cd /var/www/findiag-hub/app && bash deploy/add-web-address.sh hub.askmycfo.ai
+   ```
+   It checks the address points to this server, adds one new nginx site (other sites are not touched), gets the free https certificate and switches the hub to the new address.
+3. Open **https://hub.askmycfo.ai** from any computer or phone. Sign in with email, password and phone code.
 
 ## Removing the hub completely
 ```
