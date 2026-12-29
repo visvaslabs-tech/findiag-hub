@@ -1,0 +1,15 @@
+# Never commit settings, keys or data
+hub.env
+*.env
+/data/
+*.sqlite3
+*.sqlite3-journal
+*.mmdb
+*.mmdb.gz
+ga-service-account*.json
+*service-account*.json
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
